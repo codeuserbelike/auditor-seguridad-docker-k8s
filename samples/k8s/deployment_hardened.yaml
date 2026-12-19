@@ -1,0 +1,100 @@
+# =============================================================================
+# REFERENCIA HARDENED (CIS KUBERNETES v1.8 & POD SECURITY STANDARDS RESTRICTED)
+# API de pagos bancarios endurecida con defensa en profundidad (0 hallazgos CIS).
+# =============================================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pagos-api-hardened
+  namespace: banca-core
+  labels:
+    app: pagos-api-hardened
+    environment: production-reference
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: pagos-api-hardened
+  template:
+    metadata:
+      labels:
+        app: pagos-api-hardened
+    spec:
+      automountServiceAccountToken: false
+      hostNetwork: false
+      hostPID: false
+      hostIPC: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: pagos-api
+          image: registry.banco-demo.local/pagos-api:2.4.1
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8443
+          securityContext:
+            privileged: false
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            runAsUser: 10001
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "256Mi"
+          env:
+            - name: APP_ENV
+              value: "production"
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: pagos-db-credentials
+                  key: db-password
+            - name: GATEWAY_API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: pagos-gateway-credentials
+                  key: api-token
+          volumeMounts:
+            - name: tmp-dir
+              mountPath: /tmp
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8443
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 8443
+            initialDelaySeconds: 5
+            periodSeconds: 15
+      volumes:
+        - name: tmp-dir
+          emptyDir:
+            sizeLimit: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pagos-api-hardened-svc
+  namespace: banca-core
+spec:
+  selector:
+    app: pagos-api-hardened
+  ports:
+    - protocol: TCP
+      port: 443
+      targetPort: 8443

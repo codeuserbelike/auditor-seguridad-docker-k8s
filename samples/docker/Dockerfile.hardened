@@ -1,0 +1,38 @@
+# =============================================================================
+# REFERENCIA HARDENED (CIS DOCKER BENCHMARK v1.6 — MULTI-STAGE & NON-ROOT)
+# Plantilla endurecida para microservicios Python sin hallazgos CIS.
+# =============================================================================
+
+# Etapa 1: Construcción de dependencias con versión exacta fija
+FROM python:3.14.3-slim AS builder
+
+WORKDIR /build
+COPY requirements.txt ./
+RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
+
+# Etapa 2: Imagen mínima de ejecución sin herramientas de compilación
+FROM python:3.14.3-slim AS runtime
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    APP_PORT=8000
+
+RUN groupadd --gid 10001 appgroup \
+    && useradd --uid 10001 --gid appgroup --shell /usr/sbin/nologin --create-home appuser
+
+WORKDIR /app
+
+COPY --from=builder --chown=appuser:appgroup /install /usr/local
+COPY --chown=appuser:appgroup app.py ./
+
+RUN chmod 0750 /app && chmod 0640 /app/app.py
+
+# Usuario dedicado sin privilegios (UID/GID 10001)
+USER 10001:10001
+
+EXPOSE 8000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)" || exit 1
+
+ENTRYPOINT ["python", "app.py"]

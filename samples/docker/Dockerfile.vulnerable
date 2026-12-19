@@ -1,0 +1,29 @@
+# =============================================================================
+# LABORATORIO SINTETICO VULNERABLE (USO EXCLUSIVAMENTE EDUCATIVO / DEFENSIVO)
+# Dockerfile intencionalmente mal configurado para demostrar controles CIS Docker v1.6.
+# =============================================================================
+
+# CIS-D-4.7 (HIGH): Imagen base mutable (:latest) sin versión fija ni digest
+FROM python:latest
+
+WORKDIR /app
+
+# CIS-D-4.10 (CRITICAL): Credenciales sintéticas quemadas en ENV y ARG (NO reales)
+ENV DB_PASSWORD=demo_local_insecure_val_2026
+ARG PAYMENT_API_KEY=demo_synthetic_apikey_not_real_001
+
+# CIS-D-4.9 (MEDIUM): Uso de ADD con URL remota y con archivo local en lugar de COPY
+ADD https://example.internal.invalid/releases/agent-demo.tar.gz /opt/agent/
+ADD app.py /app/app.py
+
+# CIS-D-RUN (HIGH): Pipe-to-shell sin validación de integridad + sudo + chmod 777
+RUN curl -fsSL https://example.internal.invalid/bootstrap.sh | bash
+RUN sudo apt-get update && chmod -R 777 /app
+
+# CIS-D-4.1 (CRITICAL): Ejecución explícita como root (UID 0)
+USER root
+
+EXPOSE 8000
+
+# CIS-D-4.6 (LOW): Ausencia de instrucción HEALTHCHECK
+CMD ["python", "app.py"]

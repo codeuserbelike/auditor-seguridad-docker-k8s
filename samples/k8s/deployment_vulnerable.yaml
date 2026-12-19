@@ -1,0 +1,68 @@
+# =============================================================================
+# LABORATORIO SINTETICO VULNERABLE (USO EXCLUSIVAMENTE EDUCATIVO / DEFENSIVO)
+# API de pagos bancarios mal configurada para validar CIS Kubernetes v1.8 & PSS.
+# =============================================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pagos-api-vulnerable
+  namespace: banca-core
+  labels:
+    app: pagos-api
+    environment: demo-vulnerable
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: pagos-api
+  template:
+    metadata:
+      labels:
+        app: pagos-api
+    spec:
+      # CIS-K-5.2.4 (CRITICAL): Namespaces privilegiados del nodo host compartidos
+      hostNetwork: true
+      hostPID: true
+      containers:
+        - name: pagos-api
+          # CIS-K-IMG (HIGH): Imagen mutable con etiqueta :latest
+          image: registry.banco-demo.local/pagos-api:latest
+          ports:
+            - containerPort: 8443
+          securityContext:
+            # CIS-K-5.2.1 (CRITICAL): Contenedor privilegiado (riesgo de breakout)
+            privileged: true
+            # CIS-K-5.2.5 (HIGH): Escalada de privilegios habilitada
+            allowPrivilegeEscalation: true
+            # CIS-K-5.2.6 (HIGH): Ejecución como root (UID 0)
+            runAsNonRoot: false
+            runAsUser: 0
+            # CIS-K-RFS (MEDIUM): Filesystem raíz escribible
+            readOnlyRootFilesystem: false
+            # CIS-K-5.2.8 (HIGH): Capacidades peligrosas agregadas y sin drop ALL
+            capabilities:
+              add:
+                - SYS_ADMIN
+                - NET_ADMIN
+          # CIS-K-RES (MEDIUM): Sin bloque resources.limits (CPU / Memoria)
+          env:
+            - name: APP_ENV
+              value: "demo"
+            # CIS-K-SEC (CRITICAL): Credenciales sintéticas en texto plano (NO reales)
+            - name: DB_PASSWORD
+              value: "demo_k8s_plaintext_val_2026"
+            - name: GATEWAY_API_TOKEN
+              value: "demo_synthetic_gateway_token_001"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pagos-api-svc
+  namespace: banca-core
+spec:
+  selector:
+    app: pagos-api
+  ports:
+    - protocol: TCP
+      port: 443
+      targetPort: 8443
